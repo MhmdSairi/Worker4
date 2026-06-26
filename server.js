@@ -2,6 +2,7 @@
 // RAILWAY GATEWAY - FULL COMPLETE
 // UI Cyberpunk + VLESS/Trojan Generator + WebSocket + UDP
 // Ready to Deploy - Node.js
+// Domain AUTO DETECT via JavaScript (browser-side)
 // ============================================
 
 const WebSocket = require('ws');
@@ -59,11 +60,20 @@ class GatewayServer {
     this.httpServer = null;
     this.activeUDPConnections = new Map();
     this.CORS_HEADER_OPTIONS = CORS_HEADER_OPTIONS;
+    this.totalRX = 0;
+    this.totalTX = 0;
   }
 
   // ==================== HTTP HANDLERS ====================
 
   handleHealthCheck(req, res) {
+    const formatBytes = (bytes) => {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+      if (bytes < 1024*1024*1024) return (bytes/(1024*1024)).toFixed(1) + ' MB';
+      return (bytes/(1024*1024*1024)).toFixed(2) + ' GB';
+    };
+
     const healthData = {
       status: 'healthy',
       timestamp: new Date().toISOString(),
@@ -80,6 +90,12 @@ class GatewayServer {
       network: {
         udp_supported: true,
         outbound_allowed: true
+      },
+      traffic: {
+        rx_bytes: this.totalRX,
+        tx_bytes: this.totalTX,
+        rx_formatted: formatBytes(this.totalRX),
+        tx_formatted: formatBytes(this.totalTX)
       }
     };
 
@@ -128,7 +144,7 @@ class GatewayServer {
     }
   }
 
-  // ==================== MAIN HTTP HANDLER (UI CYBERPUNK FIXED) ====================
+  // ==================== MAIN HTTP HANDLER ====================
   async handleHttpRequest(req, res) {
     const parsedUrl = url.parse(req.url, true);
     
@@ -154,6 +170,13 @@ class GatewayServer {
       const uptime = Math.floor(process.uptime());
       const ramUsed = Math.round(process.memoryUsage().heapUsed / 1024 / 1024);
       const nodeVersion = process.version;
+      
+      const formatBytes = (bytes) => {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+        if (bytes < 1024*1024*1024) return (bytes/(1024*1024)).toFixed(1) + ' MB';
+        return (bytes/(1024*1024*1024)).toFixed(2) + ' GB';
+      };
       
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(`<!DOCTYPE html>
@@ -202,7 +225,7 @@ class GatewayServer {
   <main class="max-w-7xl w-full mx-auto p-6 space-y-8 flex-grow">
     
     <!-- STATS -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
       <div class="bg-[#0d0e16] neon-border p-5 rounded-xl flex items-center justify-between">
         <div>
           <p class="text-xs text-slate-500 font-medium mb-1">SYSTEM UPTIME</p>
@@ -219,10 +242,17 @@ class GatewayServer {
       </div>
       <div class="bg-[#0d0e16] neon-border p-5 rounded-xl flex items-center justify-between">
         <div>
-          <p class="text-xs text-slate-500 font-medium mb-1">UDP TUNNELING</p>
-          <p class="text-lg font-bold text-emerald-400">ENABLED</p>
+          <p class="text-xs text-slate-500 font-medium mb-1">TRAFFIC RX</p>
+          <p id="rx-val" class="text-lg font-bold text-cyan-400">${formatBytes(this.totalRX)}</p>
         </div>
-        <i class="fa-solid fa-bolt text-emerald-900/50 text-2xl"></i>
+        <i class="fa-solid fa-download text-cyan-900/50 text-2xl"></i>
+      </div>
+      <div class="bg-[#0d0e16] neon-border p-5 rounded-xl flex items-center justify-between">
+        <div>
+          <p class="text-xs text-slate-500 font-medium mb-1">TRAFFIC TX</p>
+          <p id="tx-val" class="text-lg font-bold text-pink-400">${formatBytes(this.totalTX)}</p>
+        </div>
+        <i class="fa-solid fa-upload text-pink-900/50 text-2xl"></i>
       </div>
       <div class="bg-[#0d0e16] neon-border p-5 rounded-xl flex items-center justify-between">
         <div>
@@ -233,133 +263,12 @@ class GatewayServer {
       </div>
     </div>
 
-    <!-- WEBSOCKET + REST -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      
-      <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4">
-        <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
-          <i class="fa-solid fa-network-wired text-blue-400"></i>
-          <h2 class="text-md font-bold tracking-wide text-white">WEBSOCKET ROUTING ENDPOINTS</h2>
-        </div>
-        <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-          
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
-            <div>
-              <span class="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded font-bold border border-blue-500/20">TARGET COUNTRY</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">${protocolWs}://${currentHost}/ID</p>
-            </div>
-            <button onclick="copyText('${protocolWs}://${currentHost}/ID')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
-              <i class="fa-regular fa-copy"></i> COPY
-            </button>
-          </div>
-
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
-            <div>
-              <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded font-bold border border-purple-500/20">MULTI-COUNTRY (ROTATE)</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">${protocolWs}://${currentHost}/PROXYLIST/ID,SG,JP</p>
-            </div>
-            <button onclick="copyText('${protocolWs}://${currentHost}/PROXYLIST/ID,SG,JP')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
-              <i class="fa-regular fa-copy"></i> COPY
-            </button>
-          </div>
-
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
-            <div>
-              <span class="text-xs bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded font-bold border border-amber-500/20">REGION MATRICES</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">${protocolWs}://${currentHost}/ASIA</p>
-            </div>
-            <button onclick="copyText('${protocolWs}://${currentHost}/ASIA')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
-              <i class="fa-regular fa-copy"></i> COPY
-            </button>
-          </div>
-
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
-            <div>
-              <span class="text-xs bg-pink-500/10 text-pink-400 px-2 py-0.5 rounded font-bold border border-pink-500/20">GLOBAL CLUSTER</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">${protocolWs}://${currentHost}/ALL</p>
-            </div>
-            <button onclick="copyText('${protocolWs}://${currentHost}/ALL')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
-              <i class="fa-regular fa-copy"></i> COPY
-            </button>
-          </div>
-
-        </div>
-      </div>
-
-      <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4">
-        <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
-          <i class="fa-solid fa-gears text-emerald-400"></i>
-          <h2 class="text-md font-bold tracking-wide text-white">REST INTEGRATION ENDPOINTS</h2>
-        </div>
-        <div class="space-y-3">
-          
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
-            <div>
-              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
-              <span class="text-xs text-slate-500 font-medium">JSON LIST DIRECTORY</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">/api/proxies</p>
-            </div>
-            <a href="${protocolHttp}://${currentHost}/api/proxies" target="_blank" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
-            </a>
-          </div>
-
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
-            <div>
-              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
-              <span class="text-xs text-slate-500 font-medium">PLAIN STRING PARSED</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">/api/proxies?format=text</p>
-            </div>
-            <a href="${protocolHttp}://${currentHost}/api/proxies?format=text" target="_blank" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
-            </a>
-          </div>
-
-          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
-            <div>
-              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
-              <span class="text-xs text-slate-500 font-medium">MICRO-CORE HEALTH MONITOR</span>
-              <p class="text-sm font-semibold text-slate-200 mt-2">/health</p>
-            </div>
-            <a href="${protocolHttp}://${currentHost}/health" target="_blank" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
-            </a>
-          </div>
-
-        </div>
-      </div>
-
-    </div>
-
-    <!-- CURL EXAMPLES -->
-    <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4">
-      <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
-        <i class="fa-solid fa-rectangle-list text-purple-400"></i>
-        <h2 class="text-md font-bold tracking-wide text-white">INTEGRATION EXECUTION EXAMPLES</h2>
-      </div>
-      <div class="bg-[#07080e] rounded-lg p-5 border border-slate-950 font-mono text-xs sm:text-sm text-slate-400 space-y-4 overflow-x-auto">
-        <div>
-          <p class="text-slate-600 mb-1">// Query cluster via terminal cli line</p>
-          <div class="flex items-center justify-between bg-[#0a0b12] p-3 rounded border border-slate-900">
-            <span class="text-blue-400">curl ${protocolHttp}://${currentHost}/api/proxies</span>
-            <button onclick="copyText('curl ${protocolHttp}://${currentHost}/api/proxies')" class="text-slate-600 hover:text-blue-400 transition"><i class="fa-regular fa-copy"></i></button>
-          </div>
-        </div>
-        <div>
-          <p class="text-slate-600 mb-1">// Direct tunneling streaming live mapping</p>
-          <div class="flex items-center justify-between bg-[#0a0b12] p-3 rounded border border-slate-900">
-            <span class="text-purple-400">wscat -c ${protocolWs}://${currentHost}/ID</span>
-            <button onclick="copyText('wscat -c ${protocolWs}://${currentHost}/ID')" class="text-slate-600 hover:text-purple-400 transition"><i class="fa-regular fa-copy"></i></button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== VLESS & TROJAN GENERATOR (FIXED) ==================== -->
+    <!-- ==================== VLESS & TROJAN GENERATOR ==================== -->
     <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-5">
       <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
         <i class="fa-solid fa-key text-yellow-400"></i>
         <h2 class="text-md font-bold tracking-wide text-white">VLESS / TROJAN ACCOUNT GENERATOR</h2>
+        <span id="current-domain-badge" class="text-[10px] bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20 ml-auto">🌐 detecting...</span>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -378,7 +287,7 @@ class GatewayServer {
           </div>
 
           <div>
-            <label class="text-xs text-slate-400 font-medium mb-1.5 block">Host / Domain</label>
+            <label class="text-xs text-slate-400 font-medium mb-1.5 block">Host / Domain (Auto Detect)</label>
             <input id="hostInput" type="text" value="${currentHost}" 
                    class="w-full bg-[#10121d] border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-blue-500 focus:outline-none transition">
           </div>
@@ -410,7 +319,6 @@ class GatewayServer {
             </div>
           </div>
 
-          <!-- SNI SECTION (FIXED) -->
           <div>
             <label class="text-xs text-slate-400 font-medium mb-1.5 block">
               <i class="fa-solid fa-fingerprint text-purple-400 mr-1"></i> SNI (Server Name Indication)
@@ -427,7 +335,6 @@ class GatewayServer {
             <input id="sniInput" type="text" value="business.whatsapp.com" 
                    class="w-full bg-[#10121d] border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-purple-500 focus:outline-none transition"
                    placeholder="Ketik manual SNI custom di sini...">
-            <p class="text-[10px] text-slate-600 mt-1.5">Pilih dari daftar atau ketik manual SNI custom di kolom bawah</p>
           </div>
 
           <div>
@@ -483,6 +390,136 @@ class GatewayServer {
       </div>
     </div>
 
+    <!-- WEBSOCKET + REST -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      
+      <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
+          <i class="fa-solid fa-network-wired text-blue-400"></i>
+          <h2 class="text-md font-bold tracking-wide text-white">WEBSOCKET ROUTING ENDPOINTS</h2>
+        </div>
+        <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+          
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
+            <div>
+              <span class="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded font-bold border border-blue-500/20">TARGET COUNTRY</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="ws-domain">${protocolWs}</span>://<span class="ws-host">${currentHost}</span>/ID</p>
+            </div>
+            <button onclick="copyDynamic('ID')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
+              <i class="fa-regular fa-copy"></i> COPY
+            </button>
+          </div>
+
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
+            <div>
+              <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded font-bold border border-purple-500/20">MULTI-COUNTRY (ROTATE)</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="ws-domain">${protocolWs}</span>://<span class="ws-host">${currentHost}</span>/PROXYLIST/ID,SG,JP</p>
+            </div>
+            <button onclick="copyDynamic('PROXYLIST/ID,SG,JP')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
+              <i class="fa-regular fa-copy"></i> COPY
+            </button>
+          </div>
+
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
+            <div>
+              <span class="text-xs bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded font-bold border border-amber-500/20">REGION MATRICES</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="ws-domain">${protocolWs}</span>://<span class="ws-host">${currentHost}</span>/ASIA</p>
+            </div>
+            <button onclick="copyDynamic('ASIA')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
+              <i class="fa-regular fa-copy"></i> COPY
+            </button>
+          </div>
+
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 hover:bg-[#121524] transition">
+            <div>
+              <span class="text-xs bg-pink-500/10 text-pink-400 px-2 py-0.5 rounded font-bold border border-pink-500/20">GLOBAL CLUSTER</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="ws-domain">${protocolWs}</span>://<span class="ws-host">${currentHost}</span>/ALL</p>
+            </div>
+            <button onclick="copyDynamic('ALL')" class="text-xs bg-[#171a29] border border-slate-800 text-slate-400 hover:text-white hover:border-blue-500 px-3 py-1.5 rounded transition flex items-center gap-1.5 active:scale-95">
+              <i class="fa-regular fa-copy"></i> COPY
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- REST ENDPOINTS (HIDDEN BY DEFAULT) -->
+      <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4" id="api-section" style="display: none;">
+        <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
+          <i class="fa-solid fa-gears text-emerald-400"></i>
+          <h2 class="text-md font-bold tracking-wide text-white">REST INTEGRATION ENDPOINTS</h2>
+        </div>
+        <div class="space-y-3">
+          
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
+            <div>
+              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
+              <span class="text-xs text-slate-500 font-medium">JSON LIST DIRECTORY</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="http-domain">${protocolHttp}</span>://<span class="http-host">${currentHost}</span>/api/proxies</p>
+            </div>
+            <button onclick="testDynamic('api/proxies')" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
+            </button>
+          </div>
+
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
+            <div>
+              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
+              <span class="text-xs text-slate-500 font-medium">PLAIN STRING PARSED</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="http-domain">${protocolHttp}</span>://<span class="http-host">${currentHost}</span>/api/proxies?format=text</p>
+            </div>
+            <button onclick="testDynamic('api/proxies?format=text')" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
+            </button>
+          </div>
+
+          <div class="bg-[#10121d] border border-slate-900/60 p-4 rounded-lg flex items-center justify-between hover:bg-[#121524] transition">
+            <div>
+              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/20 mr-2">GET</span>
+              <span class="text-xs text-slate-500 font-medium">MICRO-CORE HEALTH MONITOR</span>
+              <p class="text-sm font-semibold text-slate-200 mt-2"><span class="http-domain">${protocolHttp}</span>://<span class="http-host">${currentHost}</span>/health</p>
+            </div>
+            <button onclick="testDynamic('health')" class="text-xs bg-blue-600/10 border border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded transition">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> TEST
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TOGGLE API BUTTON -->
+    <div class="flex justify-center mt-4">
+      <button id="toggleApiBtn" onclick="toggleApi()" class="bg-[#1e293b] border border-slate-700 text-slate-400 hover:text-white hover:border-blue-500 px-5 py-2.5 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+        <i class="fa-solid fa-eye-slash"></i> <span id="toggleApiText">Show API Endpoints</span>
+      </button>
+    </div>
+
+    <!-- CURL EXAMPLES -->
+    <div class="bg-[#0d0e16] border border-slate-900 rounded-xl p-6 space-y-4">
+      <div class="flex items-center gap-2 border-b border-slate-900 pb-3">
+        <i class="fa-solid fa-rectangle-list text-purple-400"></i>
+        <h2 class="text-md font-bold tracking-wide text-white">INTEGRATION EXECUTION EXAMPLES</h2>
+      </div>
+      <div class="bg-[#07080e] rounded-lg p-5 border border-slate-950 font-mono text-xs sm:text-sm text-slate-400 space-y-4 overflow-x-auto">
+        <div>
+          <p class="text-slate-600 mb-1">// Query cluster via terminal cli line</p>
+          <div class="flex items-center justify-between bg-[#0a0b12] p-3 rounded border border-slate-900">
+            <span class="text-blue-400 curl-example-1">curl ${protocolHttp}://${currentHost}/api/proxies</span>
+            <button onclick="copyDynamicText('curl ' + getHttpProtocol() + '://' + getCurrentDomain() + '/api/proxies')" class="text-slate-600 hover:text-blue-400 transition"><i class="fa-regular fa-copy"></i></button>
+          </div>
+        </div>
+        <div>
+          <p class="text-slate-600 mb-1">// Direct tunneling streaming live mapping</p>
+          <div class="flex items-center justify-between bg-[#0a0b12] p-3 rounded border border-slate-900">
+            <span class="text-purple-400 wscat-example">wscat -c ${protocolWs}://${currentHost}/ID</span>
+            <button onclick="copyDynamicText('wscat -c ' + getWsProtocol() + '://' + getCurrentDomain() + '/ID')" class="text-slate-600 hover:text-purple-400 transition"><i class="fa-regular fa-copy"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </main>
 
   <footer class="border-t border-slate-950 bg-[#07080d] px-6 py-4 text-center text-xs text-slate-600">
@@ -497,6 +534,55 @@ class GatewayServer {
   </div>
 
   <script>
+    // ====== AUTO DETECT CURRENT DOMAIN (BROWSER-SIDE) ======
+    const currentDomain = window.location.hostname;
+    const isSecure = window.location.protocol === 'https:';
+    const wsProtocol = isSecure ? 'wss' : 'ws';
+    const httpProtocol = isSecure ? 'https' : 'http';
+    
+    // Update semua span domain di halaman
+    function updateAllDomains() {
+      // Update host input di generator
+      const hostInput = document.getElementById('hostInput');
+      if (hostInput && currentDomain !== hostInput.value) {
+        hostInput.value = currentDomain;
+      }
+      
+      // Update badge
+      const badge = document.getElementById('current-domain-badge');
+      if (badge) badge.innerHTML = '🌐 ' + currentDomain;
+      
+      // Update semua span domain
+      document.querySelectorAll('.ws-domain').forEach(el => el.textContent = wsProtocol);
+      document.querySelectorAll('.ws-host').forEach(el => el.textContent = currentDomain);
+      document.querySelectorAll('.http-domain').forEach(el => el.textContent = httpProtocol);
+      document.querySelectorAll('.http-host').forEach(el => el.textContent = currentDomain);
+      
+      // Update curl examples
+      document.querySelectorAll('.curl-example-1').forEach(el => el.textContent = 'curl ' + httpProtocol + '://' + currentDomain + '/api/proxies');
+      document.querySelectorAll('.wscat-example').forEach(el => el.textContent = 'wscat -c ' + wsProtocol + '://' + currentDomain + '/ID');
+    }
+    
+    // Jalankan saat halaman dimuat
+    updateAllDomains();
+    
+    // Helper functions buat copy
+    function getCurrentDomain() { return currentDomain; }
+    function getWsProtocol() { return wsProtocol; }
+    function getHttpProtocol() { return httpProtocol; }
+    
+    function copyDynamic(path) {
+      copyText(wsProtocol + '://' + currentDomain + '/' + path);
+    }
+    
+    function copyDynamicText(text) {
+      copyText(text);
+    }
+    
+    function testDynamic(path) {
+      window.open(httpProtocol + '://' + currentDomain + '/' + path, '_blank');
+    }
+    
     function copyText(text) {
       navigator.clipboard.writeText(text).then(() => {
         const toast = document.getElementById('toast');
@@ -509,11 +595,35 @@ class GatewayServer {
       });
     }
 
+    let apiVisible = false;
+    function toggleApi() {
+      const section = document.getElementById('api-section');
+      const btn = document.getElementById('toggleApiBtn');
+      const icon = btn.querySelector('i');
+      const text = document.getElementById('toggleApiText');
+      apiVisible = !apiVisible;
+      section.style.display = apiVisible ? 'block' : 'none';
+      icon.className = apiVisible ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+      text.textContent = apiVisible ? 'Hide API Endpoints' : 'Show API Endpoints';
+    }
+
     let uptimeStart = ${uptime};
     setInterval(() => {
       uptimeStart++;
       document.getElementById('uptime-val').innerText = uptimeStart + 's';
     }, 1000);
+
+    async function updateTraffic() {
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        if(data.traffic) {
+          document.getElementById('rx-val').innerText = data.traffic.rx_formatted || '0 B';
+          document.getElementById('tx-val').innerText = data.traffic.tx_formatted || '0 B';
+        }
+      } catch(e) {}
+    }
+    setInterval(updateTraffic, 5000);
 
     function generateUUID() {
       const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
@@ -538,7 +648,7 @@ class GatewayServer {
     function generateAccounts() {
       try {
         const uuid = document.getElementById('uuidInput').value.trim() || '853b8456-0c0b-4bfa-b3b4-b2619248a9bc';
-        const host = document.getElementById('hostInput').value.trim() || '${currentHost}';
+        const host = document.getElementById('hostInput').value.trim() || currentDomain;
         const port = document.getElementById('portInput').value.trim() || '443';
         const path = document.getElementById('pathInput').value.trim() || '/ALL';
         const sni = document.getElementById('sniInput').value.trim() || 'business.whatsapp.com';
@@ -546,13 +656,11 @@ class GatewayServer {
         const encodedPath = encodeURIComponent(path);
         const encodedRemark = encodeURIComponent(remark);
 
-        // VLESS
         const vlessUrl = 'vless://' + uuid + '@' + host + ':' + port +
                          '?encryption=none&security=tls&sni=' + sni +
                          '&fp=randomized&type=ws&host=' + host +
                          '&path=' + encodedPath + '#' + encodedRemark;
 
-        // TROJAN (FIXED: security=tls)
         const trojanPass = generateTrojanPass();
         const trojanUrl = 'trojan://' + trojanPass + '@' + host + ':' + port +
                           '?security=tls&sni=' + sni +
@@ -562,7 +670,6 @@ class GatewayServer {
         document.getElementById('vlessOutput').textContent = vlessUrl;
         document.getElementById('trojanOutput').textContent = trojanUrl;
 
-        // CLASH META
         document.getElementById('clashOutput').textContent = 
           '- name: "' + remark + ' VLESS"\\n' +
           '  type: vless\\n' +
@@ -594,7 +701,6 @@ class GatewayServer {
       } catch(err) { console.error('Generator Error:', err); }
     }
 
-    // Init
     setTimeout(generateAccounts, 300);
     setTimeout(() => {
       ['uuidInput','hostInput','portInput','pathInput','sniInput','remarkInput'].forEach(id => {
@@ -728,7 +834,6 @@ class GatewayServer {
       const path = parsedUrl.pathname;
       console.log(`WebSocket request path: ${path}`);
 
-      // /PROXYLIST/ID,SG,JP
       const proxyListMatch = path.match(/^\/PROXYLIST\/([A-Z]{2}(,[A-Z]{2})*)$/i);
       if (proxyListMatch) {
         const countryCodes = proxyListMatch[1].toUpperCase().split(",");
@@ -750,7 +855,6 @@ class GatewayServer {
         return;
       }
 
-      // /ALL atau /ALLn
       const allMatch = path.match(/^\/ALL(\d+)?$/i);
       if (allMatch) {
         const index = allMatch[1] ? parseInt(allMatch[1], 10) - 1 : null;
@@ -777,7 +881,6 @@ class GatewayServer {
         return;
       }
 
-      // /PUTAR atau /PUTARn
       const putarMatch = path.match(/^\/PUTAR(\d+)?$/i);
       if (putarMatch) {
         const countryCount = putarMatch[1] ? parseInt(putarMatch[1], 10) : null;
@@ -805,7 +908,6 @@ class GatewayServer {
         return;
       }
 
-      // /REGION atau /REGIONn
       const regionMatch = path.match(/^\/([A-Z]+)(\d+)?$/i);
       if (regionMatch && REGION_MAP[regionMatch[1].toUpperCase()]) {
         const regionKey = regionMatch[1].toUpperCase();
@@ -831,7 +933,6 @@ class GatewayServer {
         return;
       }
 
-      // /CC atau /CCn
       const countryMatch = path.match(/^\/([A-Z]{2})(\d+)?$/);
       if (countryMatch) {
         const countryCode = countryMatch[1].toUpperCase();
@@ -853,7 +954,6 @@ class GatewayServer {
         return;
       }
 
-      // /ip:port
       const ipPortMatch = path.match(/^\/(.+[:=-]\d+)$/);
       if (ipPortMatch) {
         this.prxIP = ipPortMatch[1].replace(/[=:-]/, ":");
@@ -862,7 +962,6 @@ class GatewayServer {
         return;
       }
 
-      // Legacy: /ID,SG,JP
       if (path.length === 4 || path.includes(',')) {
         const prxKeys = path.replace("/", "").toUpperCase().split(",");
         const prxKey = prxKeys[Math.floor(Math.random() * prxKeys.length)];
@@ -892,6 +991,7 @@ class GatewayServer {
     ws.on('message', async (message) => {
       try {
         const chunk = Buffer.from(message);
+        this.totalRX += chunk.length;
         if (remoteSocketWrapper.value) { remoteSocketWrapper.value.write(chunk); return; }
 
         const protocol = await this.protocolSniffer(chunk);
@@ -974,8 +1074,14 @@ class GatewayServer {
         sock.on('error', (e) => { try{sock.close()}catch(_){} this.activeUDPConnections.delete(key); });
         sock.send(dataChunk, targetPort, targetAddress, (e) => { if(e){ try{sock.close()}catch(_){} this.activeUDPConnections.delete(key); } });
         sock.on('message', (msg) => {
+          this.totalRX += msg.length;
           if (webSocket.readyState === WebSocket.OPEN) {
-            if (header) { webSocket.send(Buffer.concat([Buffer.from(header), msg])); header = null; }
+            if (header) { 
+              const buf = Buffer.from(header);
+              this.totalTX += buf.length;
+              webSocket.send(Buffer.concat([buf, msg])); 
+              header = null; 
+            }
             else webSocket.send(msg);
           }
         });
@@ -1039,8 +1145,14 @@ class GatewayServer {
     let header = responseHeader, hasData = false;
     remoteSocket.on('data', (chunk) => {
       hasData = true;
+      this.totalRX += chunk.length;
       if (webSocket.readyState !== WebSocket.OPEN) { remoteSocket.destroy(); return; }
-      if (header) { webSocket.send(Buffer.concat([Buffer.from(header), chunk])); header = null; }
+      if (header) { 
+        const buf = Buffer.from(header);
+        this.totalTX += buf.length;
+        webSocket.send(Buffer.concat([buf, chunk])); 
+        header = null; 
+      }
       else webSocket.send(chunk);
     });
     remoteSocket.on('close', () => { if (!hasData && retry) retry(); });
